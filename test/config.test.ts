@@ -196,3 +196,9 @@ test("the README documents every key, under its real default", () => {
     for (const [key, value] of rows) assert.deepEqual(value, defaults[key], key);
   });
 });
+
+test("codeBlockFill extends code block rules by default and accepts a boolean", () => {
+  for (const [value, expected] of [[undefined, true], [true, true], [false, false], ["no", true]] as const) {
+    withSettings({ tidy: { codeBlockFill: value } }, () => assert.equal(loadConfig().codeBlockFill, expected));
+  }
+});

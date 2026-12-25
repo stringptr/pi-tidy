@@ -594,6 +594,7 @@ export function presentTurn(component: any, width: number, draw: (width: number,
     theme,
     icons: options.icons,
     enabled: options.codeBlocks,
+    fill: options.codeBlockFill,
     splitDiff: options.splitDiff,
     splitDiffMinWidth: options.splitDiffMinWidth,
     canCopy: canCopyText(),
@@ -609,8 +610,12 @@ export function presentTurn(component: any, width: number, draw: (width: number,
   const ruled = code ? ruleRows(drawn, code.blocks) : { rules: [], spans: [], opens: new Map<number, number>() };
   const rules = new Set(ruled.rules);
   // On the run's line the chip moves past the line, and on a rail one cell more (`leadRule`).
-  const shift = TURN_RAIL_CELLS + (frame ? 0 : RAIL_CHIP_SHIFT);
-  const ruleSpans = railed ? ruled.spans.map((span) => ({ ...span, x: span.x + shift, end: span.end + shift })) : ruled.spans;
+  // A hugged rule is not a frame rule, so no leadRule cell sits in front of its chip.
+  const ruleSpans = ruled.spans.map((span) => {
+    const hugRail = !frame && code?.blocks[span.index]?.fill === false;
+    const shift = (railed ? TURN_RAIL_CELLS + (frame ? 0 : RAIL_CHIP_SHIFT) : 0) - (hugRail ? RAIL_CHIP_SHIFT : 0);
+    return shift ? { ...span, x: span.x + shift, end: span.end + shift } : span;
+  });
   // A quote's chip sits in the cell in front of its border, which no rule put anything
   // in front of: on a rail it lands one cell left of where a rule's chip does, so the
   // cell the pointer gives up for that (`RAIL_CHIP_SHIFT`) is handed back here.

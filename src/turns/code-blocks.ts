@@ -80,6 +80,8 @@ export interface CodeBlock {
   chip: string;
   /** Inside a quote or a list item: its rules are indented, so they cannot join the frame. */
   nested?: boolean;
+  /** False when the block's rules hug its content instead of reaching the reply edges. */
+  fill: boolean;
 }
 
 export interface CodeBlockOptions {
@@ -88,6 +90,8 @@ export interface CodeBlockOptions {
   icons: boolean;
   /** `tidy.codeBlocks`: off leaves every block exactly as pi drew it. */
   enabled: boolean;
+  /** `tidy.codeBlockFill`: rules span the reply width instead of hugging the code. */
+  fill: boolean;
   splitDiff: boolean;
   splitDiffMinWidth: number;
   canCopy: boolean;
@@ -194,14 +198,16 @@ function bodyIndent(row: string | undefined): string {
  * together right after the joint, and the rule runs on from there in the colour of
  * the edges it joins, so a block inside a frame is drawn in the frame's own line.
  */
-function ruleRow(cells: number, theme: ThemeLike, color: string, lang = "", chip = ""): string {
+function ruleRow(cells: number, theme: ThemeLike, color: string, lang = "", chip = "", lead = false): string {
   const head = lang ? ` ${lang} ` : "";
   const chipPart = chip ? `${chip} ` : "";
-  const fill = cells - visibleWidth(head) - visibleWidth(chipPart);
+  // A hugged rule needs its own leading glyph because no frame joint or rail inserts one.
+  const fill = cells - visibleWidth(head) - visibleWidth(chipPart) - (lead ? 1 : 0);
   // A label longer than the row keeps the rule honest: the words go, not the line.
-  if (cells < 4 || fill < 2) return paint(theme, color, RULE_GLYPH.repeat(Math.max(0, cells)));
+  if (cells < 4 || fill < (lead ? 1 : 2)) return paint(theme, color, RULE_GLYPH.repeat(Math.max(0, cells)));
+  const leadGlyph = lead ? paint(theme, color, RULE_GLYPH) : "";
   // The chip keeps its own escapes, so the `copied` swap is a plain string replace.
-  return theme.fg("muted", head) + (chip ? chipWord(theme, chip, false) + theme.fg("muted", " ") : "") + paint(theme, color, RULE_GLYPH.repeat(fill));
+  return leadGlyph + theme.fg("muted", head) + (chip ? chipWord(theme, chip, false) + theme.fg("muted", " ") : "") + paint(theme, color, RULE_GLYPH.repeat(fill));
 }
 
 /** The chip's painted word: muted at rest, lit while the pointer is on it. */
@@ -279,11 +285,25 @@ export function ruleCodeToken(
   const replaced = bodyRows(token.text, lang, width, visibleWidth(indent), options);
   const rows = replaced ? replaced.map((row) => `${indent}${row.trimEnd()}`) : lines.slice(1, closingFence);
   const chip = options.canCopy ? chipLabels(options.icons).copy : "";
-  const open = ruleRow(width, options.theme, options.ruleColor, lang, chip);
-  const close = ruleRow(width, options.theme, options.ruleColor);
+  // Hugging keeps the opening rule's label and chip intact and lets the widest body
+  // row set the width; a filled block spans the whole reply as before.
+  const head = lang ? ` ${lang} ` : "";
+  const chipPart = chip ? `${chip} ` : "";
+  const ruleCells = options.fill
+    ? width
+    : Math.min(
+        width,
+        Math.max(
+          4,
+          visibleWidth(head) + visibleWidth(chipPart) + 2,
+          ...rows.map((row) => visibleWidth(visibleText(row).trimEnd())),
+        ),
+      );
+  const open = ruleRow(ruleCells, options.theme, options.ruleColor, lang, chip, !options.fill);
+  const close = ruleRow(ruleCells, options.theme, options.ruleColor);
   return {
     lines: [open, ...rows, close, ...lines.slice(closingFence + 1)],
-    block: { lang, text: token.text, open: visibleText(open), close: visibleText(close), copyable: options.canCopy, chip },
+    block: { lang, text: token.text, open: visibleText(open), close: visibleText(close), copyable: options.canCopy, chip, fill: options.fill },
   };
 }
 
@@ -347,7 +367,9 @@ function isOpening(bare: string, block: CodeBlock): boolean {
   // A row too narrow for the label drew a plain rule, and so did this pi when it cannot copy.
   if (!block.chip || !block.open.includes(block.chip)) return /^─+$/.test(bare);
   const label = `${block.lang} ${block.chip}`;
-  return bare.startsWith(label) && /^─*$/.test(bare.slice(label.length).trim());
+  // A hugged rule carries its own leading glyph; a filled one gets it from the frame.
+  const content = bare.replace(/^─+\s*/, "");
+  return content.startsWith(label) && /^─*$/.test(content.slice(label.length).trim());
 }
 
 /**
@@ -370,16 +392,15 @@ export function ruleRows(body: readonly string[], blocks: readonly CodeBlock[]):
     // for one once its own block's opening row has been seen.
     if (!pending) {
       if (!/^─+$/.test(bare)) continue;
-      // Only a rule with nothing in front can take the frame's corner. A quote or a
-      // list marker pushes it right, and so does a nested block's tab, so both stay
-      // a plain row: a joint in the middle of a frame is not a joint.
-      if (!prefixed && !block.nested) rules.push(row);
+      // Only a rule with nothing in front can take the frame's corner. A quote, a
+      // list marker, a nested block or a hugged rule stays inside the frame instead.
+      if (!prefixed && !block.nested && block.fill) rules.push(row);
       next++;
       pending = true;
       continue;
     }
     if (!isOpening(bare, block)) continue;
-    if (!prefixed && !block.nested) rules.push(row);
+    if (!prefixed && !block.nested && block.fill) rules.push(row);
     opens.set(row, next);
     // A row too narrow for its label drew a plain rule: there is no chip to hit.
     if (block.chip && block.open.includes(block.chip)) {

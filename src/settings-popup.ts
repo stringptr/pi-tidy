@@ -154,6 +154,7 @@ export const TIDY_SETTINGS: readonly TidySettingSpec[] = [
   booleanSpec("icons", "Show Nerd Font icons on boxes, rows, message labels, and copy chips"),
   booleanSpec("highlightBash", "Syntax-highlight bash commands and inline shell, Python, or Node payloads"),
   booleanSpec("codeBlocks", "Draw fenced code blocks in replies with labelled rules and a copy chip"),
+  booleanSpec("codeBlockFill", "Extend code block rules across the reply width instead of hugging the code content"),
   booleanSpec("renderMarkdown", "Render Markdown files in write previews and expanded read results"),
   booleanSpec("renderLatex", "Highlight LaTeX files and render bare display-math environments"),
   booleanSpec("hexSwatches", "Paint a colored dot in front of hex, rgb(), and hsl() colors in messages"),

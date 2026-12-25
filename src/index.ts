@@ -330,6 +330,7 @@ function applyBaseConfig(config: TidyConfig): void {
     replyMetrics: config.replyMetrics,
     foldedReplyGap: config.foldedReplyGap,
     codeBlocks: config.codeBlocks,
+    codeBlockFill: config.codeBlockFill,
     splitDiff: config.splitDiff,
     splitDiffMinWidth: config.splitDiffMinWidth,
   });

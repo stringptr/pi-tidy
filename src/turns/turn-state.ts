@@ -486,6 +486,8 @@ export const turnOptions = liveSlot("turn-presentation-options", {
   frameFinalReply: false,
   /** Down the left edge of a reply's code blocks: the language, then a `copy` chip. */
   codeBlocks: true,
+  /** Code block rules span the reply width instead of hugging the code content. */
+  codeBlockFill: true,
   /** Side-by-side panes for a `diff` code block, as for an edit. */
   splitDiff: true,
   splitDiffMinWidth: 72,

@@ -13,6 +13,8 @@ What changed in each released version of pi-tidy (published as
   drawn in the accent color between the icon and the clock (`╭─ 󰇷 plan 14:06 󰆒 ──╮`). The provider is asked at render
   time, so badges land after a resumed session or `/tree` repaints; an empty or failing provider leaves the header as
   it was. Needs `icons: true` and a user message style that is not `off`.
+- `codeBlockFill` (default `true`): a reply's code-block rules keep reaching the reply width and joining its frame; set
+  `false` to hug the rules to the code content while the reply frame and its borders stay full width.
 
 ### Fixed
 

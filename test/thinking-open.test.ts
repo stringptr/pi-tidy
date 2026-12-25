@@ -66,6 +66,7 @@ function resetState(opts: { thinkingOpen?: boolean; groupOpen?: boolean; collaps
     headerStyle: "inline",
     replyMetrics: false,
     codeBlocks: false,
+    codeBlockFill: true,
     splitDiff: false,
     splitDiffMinWidth: 72,
     foldedReplyGap: false,

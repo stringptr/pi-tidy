@@ -25,6 +25,7 @@ const user = { role: "user", content: "show me", timestamp: 1000 } as const;
 interface FixtureOptions {
   width?: number;
   codeBlocks?: boolean;
+  codeBlockFill?: boolean;
   splitDiff?: boolean;
   replyStyle?: "frame" | "rail";
 }
@@ -40,6 +41,7 @@ function fixture(text: string, options: FixtureOptions = {}) {
     replyStyle: options.replyStyle ?? "frame",
     icons: true,
     codeBlocks: options.codeBlocks ?? true,
+    codeBlockFill: options.codeBlockFill ?? true,
     splitDiff: options.splitDiff ?? true,
     splitDiffMinWidth: 72,
   });
@@ -456,7 +458,7 @@ test("a block renderer's padded rows become rules and keep their width", async (
   const railed = ruleBlockRows(
     lines,
     token,
-    { theme, icons: true, enabled: true, splitDiff: false, splitDiffMinWidth: 0, canCopy: true, ruleColor: "accent" },
+    { theme, icons: true, enabled: true, fill: true, splitDiff: false, splitDiffMinWidth: 0, canCopy: true, ruleColor: "accent" },
     width,
     paddingX,
     totalWidth,
@@ -466,4 +468,52 @@ test("a block renderer's padded rows become rules and keep their width", async (
   assert.ok(plain[0]!.includes(" json ") && plain[0]!.includes(CHIP.copy), plain.join("\n"));
   assert.ok(!plain.some((line) => line.includes("```")), "no fence rows left");
   assert.ok(railed.lines.every((line) => visibleWidth(line) === totalWidth), "every row keeps the renderer's width");
+});
+
+test("codeBlockFill false hugs a block's rules and keeps the reply frame border", async () => {
+  const written: string[] = [];
+  setClipboardWriter(async (text) => { written.push(text); });
+  try {
+    const fx = fixture('Before.\n\n```json\n"a": 1\n"b": 2\n```\n', { codeBlockFill: false });
+    const open = fx.plain.findIndex((line) => line.includes(" json ") && line.includes(CHIP.copy));
+    assert.ok(open >= 0, fx.plain.join("\n"));
+    const openRow = fx.plain[open]!;
+    assert.ok(!openRow.includes("├") && !openRow.includes("┤"), "the opening rule does not join the frame");
+    assert.ok(openRow.startsWith("│") && openRow.endsWith("│"), "the reply border stays on the rule row");
+    const close = fx.plain.findIndex((line, row) => row > open && /^─+$/.test(line.replace(/^[│ ]+/, "").replace(/[│ ]+$/, "")));
+    assert.ok(close > open, fx.plain.join("\n"));
+    assert.ok(!fx.plain[close]!.includes("├") && !fx.plain[close]!.includes("┤"), "the closing rule does not join the frame");
+    const rulePart = (line: string) => line.replace(/^[│ ]+/, "").replace(/[│ ]+$/, "");
+    assert.equal(visibleWidth(rulePart(openRow)), visibleWidth(rulePart(fx.plain[close]!)), "open and close rules share the hugged width");
+    assert.ok(rulePart(openRow).startsWith("─ json"), "a hugged opening rule leads with its own glyph");
+    assert.ok(visibleWidth(rulePart(openRow)) < W - 10, "the hugged rule is narrower than the reply");
+    click(fx.chat, openRow.indexOf(CHIP.copy), open, W, fx.plain.length);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(written, ['"a": 1\n"b": 2'], "the chip on a hugged framed rule still copies its block");
+  } finally {
+    setClipboardWriter(undefined);
+  }
+});
+
+test("codeBlockFill false hugs rail rules, and each block has its own width", async () => {
+  const written: string[] = [];
+  setClipboardWriter(async (text) => { written.push(text); });
+  try {
+    const short = '```json\n"a": 1\n```';
+    const long = '```json\n"a much longer code line": 12345\n```';
+    const fx = fixture(`${short}\n\n${long}\n`, { codeBlockFill: false, replyStyle: "rail" });
+    const rulePart = (line: string) => line.replace(/^[│ ]+/, "").replace(/[│ ]+$/, "");
+    const opens = fx.plain
+      .map((line, y) => ({ line, y }))
+      .filter(({ line }) => line.includes(" json ") && line.includes(CHIP.copy));
+    assert.equal(opens.length, 2, fx.plain.join("\n"));
+    const widths = opens.map(({ line }) => visibleWidth(rulePart(line)));
+    assert.ok(widths[0]! < widths[1]!, "each code block hugs its own content");
+    assert.ok(widths[1]! < W - 10, "even the longer rule stays inside the rail width");
+    click(fx.chat, opens[0]!.line.indexOf(CHIP.copy), opens[0]!.y, W, fx.plain.length);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(written, ['"a": 1'], "the chip on a hugged rule still copies its block");
+  } finally {
+    setClipboardWriter(undefined);
+  }
 });

@@ -143,6 +143,11 @@ export interface TidyConfig {
    */
   codeBlocks: boolean;
   /**
+   * Code block rules reach the whole reply width, like every other edge, instead
+   * of hugging the code content. The body rows still wrap at the reply width.
+   */
+  codeBlockFill: boolean;
+  /**
    * Paint a dot in front of every hex color a message names (`● #7f849c`).
    * Fenced code blocks and inline code are skipped.
    */
@@ -227,6 +232,7 @@ const DEFAULTS: TidyConfig = {
   diffLines: 20,
   diffContext: 4,
   codeBlocks: true,
+  codeBlockFill: true,
   hexSwatches: true,
   renderMarkdown: true,
   renderLatex: true,
@@ -364,6 +370,7 @@ export function parseConfig(toolbox: any): TidyConfig {
     diffLines: typeof toolbox?.diffLines === "number" ? toolbox.diffLines : DEFAULTS.diffLines,
     diffContext: diffContext(toolbox?.diffContext),
     codeBlocks: typeof toolbox?.codeBlocks === "boolean" ? toolbox.codeBlocks : DEFAULTS.codeBlocks,
+    codeBlockFill: typeof toolbox?.codeBlockFill === "boolean" ? toolbox.codeBlockFill : DEFAULTS.codeBlockFill,
     hexSwatches: typeof toolbox?.hexSwatches === "boolean" ? toolbox.hexSwatches : DEFAULTS.hexSwatches,
     renderMarkdown: typeof toolbox?.renderMarkdown === "boolean" ? toolbox.renderMarkdown : DEFAULTS.renderMarkdown,
     renderLatex: typeof toolbox?.renderLatex === "boolean" ? toolbox.renderLatex : DEFAULTS.renderLatex,
