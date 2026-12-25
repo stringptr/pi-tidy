@@ -44,6 +44,7 @@ import { getTheme, type ThemeLike } from "./theme-access.ts";
 
 export { highlightBashCommand, formatBashCallHighlighted } from "./tools/bash-highlight.ts";
 export { stripBackgroundFills, patchContainerBoxes, patchMessageBoxes, patchToolBoxFrames } from "./frame.ts";
+export { USER_MESSAGE_BADGE_PROVIDER, type UserMessageBadgeProvider } from "./messages/user-message.ts";
 
 interface BashRenderState extends CommandIndent {
   startedAt?: number;

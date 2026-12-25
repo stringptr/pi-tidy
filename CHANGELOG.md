@@ -4,6 +4,16 @@ What changed in each released version of pi-tidy (published as
 `@andy8647/pi-toolbox` up to 0.4.1). Versions follow
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- User message headers can carry a short badge from another extension: register
+  `globalThis[Symbol.for("pi-tidy:user-message-badge-provider")]` as `(timestamp) => string | undefined` and its word is
+  drawn in the accent color between the icon and the clock (`╭─ 󰇷 plan 14:06 󰆒 ──╮`). The provider is asked at render
+  time, so badges land after a resumed session or `/tree` repaints; an empty or failing provider leaves the header as
+  it was. Needs `icons: true` and a user message style that is not `off`.
+
 ## [0.15.1] - 2026-12-24
 
 ### Fixed

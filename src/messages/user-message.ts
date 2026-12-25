@@ -21,6 +21,30 @@ export const USER_RAIL_GLYPH = "│";
 export const USER_MESSAGE_TIME = Symbol.for("pi-tidy:user-message-time");
 const USER_TIME_PATCH = Symbol.for("pi-tidy:user-time-patch");
 
+/**
+ * Where another extension registers what its mode is for one message's header.
+ * The provider takes the message's timestamp and returns a short word (or nothing),
+ * and is called at render time so a late-arriving map still shows on the next frame.
+ */
+export const USER_MESSAGE_BADGE_PROVIDER = Symbol.for("pi-tidy:user-message-badge-provider");
+
+export type UserMessageBadgeProvider = (timestamp: number) => string | undefined;
+
+/** The badge a provider gives one message, kept to a single trimmed line. */
+export function userMessageBadge(timestamp: unknown): string | undefined {
+  if (typeof timestamp !== "number") return undefined;
+  const provider = (globalThis as Record<symbol, unknown>)[USER_MESSAGE_BADGE_PROVIDER];
+  if (typeof provider !== "function") return undefined;
+  try {
+    const badge = (provider as UserMessageBadgeProvider)(timestamp);
+    if (typeof badge !== "string") return undefined;
+    const line = badge.trim().split(/\r?\n/)[0]!.trim();
+    return line ? line.replace(/\s+/g, " ") : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function installUserMessageTimes(): void {
   const proto = (InteractiveMode as any)?.prototype;
   const original = proto?.addMessageToChat;

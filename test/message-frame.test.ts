@@ -19,7 +19,7 @@ const THEME_KEY = Symbol.for("@earendil-works/pi-coding-agent:theme");
 
 const { patchContainerBoxes, patchMessageBoxes } = await import("../src/frame.ts");
 const { chromeStyle, tidyEnabled } = await import("../src/live.ts");
-const { USER_MESSAGE_TIME } = await import("../src/messages/user-message.ts");
+const { USER_MESSAGE_TIME, USER_MESSAGE_BADGE_PROVIDER } = await import("../src/messages/user-message.ts");
 const { chipLabels } = await import("../src/turns/code-blocks.ts");
 const {
   BranchSummaryMessageComponent,
@@ -208,6 +208,113 @@ test("a user message puts a muted clock next to its icon", () => {
   assert.ok(top.includes("\u{f007}"), "the icon stays");
   assert.ok(top.includes("14:32"), "the clock follows it");
   assert.ok(top.includes("<fg:dim>"), "the clock is muted");
+});
+
+/** Zero-width colors, with the accent distinct from the border so the badge's paint is asserted. */
+const ACCENT_OPEN = "\x1b[38;5;110m";
+function withEscapedTheme<T>(run: () => T): T {
+  const tagged = (globalThis as any)[THEME_KEY];
+  (globalThis as any)[THEME_KEY] = {
+    fg: (color: string, text: string) => `${color === "accent" ? ACCENT_OPEN : "\x1b[38;5;111m"}${text}\x1b[39m`,
+    bg: (_color: string, text: string) => `\x1b[48;5;60m${text}\x1b[49m`,
+    bold: (text: string) => `\x1b[1m${text}\x1b[22m`,
+    italic: (text: string) => `\x1b[3m${text}\x1b[23m`,
+  };
+  try {
+    return run();
+  } finally {
+    (globalThis as any)[THEME_KEY] = tagged;
+  }
+}
+
+test("a provider's badge sits between the user icon and the muted clock", () => {
+  const withBadge = <T,>(badge: string | undefined, run: () => T): T => {
+    const previous = (globalThis as any)[USER_MESSAGE_BADGE_PROVIDER];
+    (globalThis as any)[USER_MESSAGE_BADGE_PROVIDER] = badge === undefined ? undefined : () => badge;
+    try {
+      return run();
+    } finally {
+      (globalThis as any)[USER_MESSAGE_BADGE_PROVIDER] = previous;
+    }
+  };
+  withEscapedTheme(() => {
+    patchContainerBoxes(COLORS, { icons: true, includeUser: true });
+    const at = new Date();
+    at.setHours(14, 32, 0, 0);
+    const make = () => {
+      const component: any = new UserMessageComponent("hi" as never);
+      component[USER_MESSAGE_TIME] = at.getTime();
+      return component;
+    };
+    withBadge("plan", () => {
+      const top: string = make().render(60)[0];
+      assert.ok(top.includes(`${ACCENT_OPEN}plan\x1b[39m`), "badge in the accent color");
+      const plainTop = plainRow(top);
+      const icon = plainTop.indexOf("\u{f007}");
+      const badge = plainTop.indexOf("plan");
+      const clock = plainTop.indexOf("14:32");
+      assert.ok(icon >= 0 && badge > icon && clock > badge, `icon, badge, clock in that order: ${plainTop}`);
+    });
+    withBadge("discuss", () => {
+      const top: string = make().render(60)[0];
+      assert.ok(top.includes(`${ACCENT_OPEN}discuss\x1b[39m`) && top.includes("14:32"), "word follows the icon");
+    });
+    withBadge(undefined, () => {
+      const top: string = make().render(60)[0];
+      assert.ok(!top.includes(ACCENT_OPEN), "no provider, no badge");
+      assert.ok(top.includes("14:32"), "the clock stays");
+    });
+    withBadge("", () => {
+      assert.ok(!make().render(60)[0].includes(ACCENT_OPEN), "an empty badge draws nothing");
+    });
+    withBadge("  plan\nsecond line  ", () => {
+      const plainTop = plainRow(make().render(60)[0]);
+      assert.ok(plainTop.includes(" plan "), "trimmed to one line");
+      assert.ok(!plainTop.includes("second"), "only the first line shows");
+    });
+  });
+});
+
+test("a badge change repaints a cached user message, and a late provider still lands", () => {
+  const previous = (globalThis as any)[USER_MESSAGE_BADGE_PROVIDER];
+  withEscapedTheme(() => {
+    patchContainerBoxes(COLORS, { icons: true, includeUser: true });
+    try {
+      delete (globalThis as any)[USER_MESSAGE_BADGE_PROVIDER];
+      const component: any = new UserMessageComponent("hi" as never);
+      component[USER_MESSAGE_TIME] = 1234;
+      assert.ok(!component.render(60)[0].includes(ACCENT_OPEN), "no badge yet");
+      (globalThis as any)[USER_MESSAGE_BADGE_PROVIDER] = () => "plan";
+      assert.ok(component.render(60)[0].includes(`${ACCENT_OPEN}plan\x1b[39m`), "late provider shows on the next frame");
+      (globalThis as any)[USER_MESSAGE_BADGE_PROVIDER] = () => "discuss";
+      assert.ok(component.render(60)[0].includes(`${ACCENT_OPEN}discuss\x1b[39m`), "a changed badge is not served from cache");
+      (globalThis as any)[USER_MESSAGE_BADGE_PROVIDER] = () => {
+        throw new Error("boom");
+      };
+      assert.ok(!component.render(60)[0].includes(ACCENT_OPEN), "a throwing provider leaves the header clean");
+    } finally {
+      (globalThis as any)[USER_MESSAGE_BADGE_PROVIDER] = previous;
+    }
+  });
+});
+
+test("a badge widens a hugged user frame and disappears with icons off", () => {
+  const previous = (globalThis as any)[USER_MESSAGE_BADGE_PROVIDER];
+  withEscapedTheme(() => {
+    (globalThis as any)[USER_MESSAGE_BADGE_PROVIDER] = () => "discuss";
+    try {
+      patchContainerBoxes(COLORS, { icons: true, includeUser: true });
+      const component: any = new UserMessageComponent("hi" as never);
+      const lines: string[] = component.render(40);
+      const widths = lines.map((line: string) => visibleWidth(line));
+      assert.ok(widths.every((width: number) => width === widths[0]), "the label's width is the frame's");
+      patchContainerBoxes(COLORS, { icons: false, includeUser: true });
+      const plain: string = new UserMessageComponent("hi" as never).render(40)[0];
+      assert.ok(!plain.includes("discuss"), "no label, so no badge");
+    } finally {
+      (globalThis as any)[USER_MESSAGE_BADGE_PROVIDER] = previous;
+    }
+  });
 });
 
 test("custom message with default rendering gets a frame in the custom color", () => {

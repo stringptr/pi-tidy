@@ -36,7 +36,7 @@ import { MESSAGE_ICONS, TOOL_ICONS } from "../draw/icons.ts";
 import { liveSlot, optionsRevision, tidyEnabled } from "../live.ts";
 import { noticeBodyText, noticeLabel, noticeText, type NoticeLabel } from "./extension-notice.ts";
 import { getTheme, type ThemeLike } from "../theme-access.ts";
-import { installUserMessageTimes, USER_MESSAGE_TIME } from "./user-message.ts";
+import { installUserMessageTimes, USER_MESSAGE_TIME, userMessageBadge } from "./user-message.ts";
 import { canCopyText } from "../clipboard.ts";
 import { chipMouse, measureChip, paintChip, type ChipState } from "../draw/copy-chip.ts";
 import { chipLabels, chipWord } from "../turns/code-blocks.ts";
@@ -168,7 +168,7 @@ interface ContainerBoxInternals {
   __customFrame?: { target: CustomRender; top: number; trimTop: number; inset: number; width: number; height: number; rows: number };
   /** A notice Tidy drew itself: the rows a click on it may land on. */
   __noticeFrame?: { rows: number };
-  __msgFrameCache?: { width: number; sample: string; revision: number; labelMinute: number; labelTime: number | undefined; lines: string[]; out: string[] };
+  __msgFrameCache?: { width: number; sample: string; revision: number; labelMinute: number; labelTime: number | undefined; labelBadge: string | undefined; lines: string[]; out: string[] };
   /** Your message's copy chip, in its top edge. */
   __userChip?: ChipState;
   /** What you typed: UserMessageComponent's own field. */
@@ -434,7 +434,9 @@ function patchContainerPrototype(rawProto: unknown, kind: "user" | "custom"): vo
       const { icons } = live;
       const align = isUserMessage ? live.userAlign : "left";
       const borderColor = live.borderColors[kind];
-      const userTime = isUserMessage && live.userTime ? (this as any)[USER_MESSAGE_TIME] : undefined;
+      const userTimestamp = isUserMessage ? (this as any)[USER_MESSAGE_TIME] : undefined;
+      const userTime = isUserMessage && live.userTime ? userTimestamp : undefined;
+      const userBadge = isUserMessage && icons ? userMessageBadge(userTimestamp) : undefined;
       // The clock is painted into the border every frame, but its text only
       // changes when the day it belongs to rolls over. Key the cache on the
       // minute the label was built for and format the two dates on a miss,
@@ -470,15 +472,22 @@ function patchContainerPrototype(rawProto: unknown, kind: "user" | "custom"): vo
         cache.revision === revision &&
         cache.labelMinute === labelMinute &&
         cache.labelTime === userTime &&
+        cache.labelBadge === userBadge &&
         sameLines(cache.lines, content)
       )
         return isUserMessage ? finishUserChip(this, cache.out, icons, theme) : cache.out;
 
+      const identity = [
+        theme.fg(borderColor, icon),
+        userBadge ? theme.fg("accent", userBadge) : "",
+      ]
+        .filter(Boolean)
+        .join(" ");
       let header = isUserMessage && icons
         ? messageHeader(
             theme,
             borderColor,
-            theme.fg(borderColor, icon),
+            identity,
             typeof userTime === "number" ? italicDim(theme, formatMessageTime(userTime, live.timeFormat)) : "",
             live.headerStyle,
             w,
@@ -513,7 +522,7 @@ function patchContainerPrototype(rawProto: unknown, kind: "user" | "custom"): vo
         out[0] = OSC133_ZONE_START + out[0];
         out[out.length - 1] = OSC133_ZONE_END + OSC133_ZONE_FINAL + out[out.length - 1];
       }
-      this.__msgFrameCache = { width: w, sample, revision, labelMinute, labelTime: userTime, lines: content, out };
+      this.__msgFrameCache = { width: w, sample, revision, labelMinute, labelTime: userTime, labelBadge: userBadge, lines: content, out };
       return isUserMessage ? finishUserChip(this, out, icons, theme) : out;
     } catch {
       this.__customFrame = undefined;

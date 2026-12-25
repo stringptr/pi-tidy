@@ -393,6 +393,14 @@ messages: `CustomEntryComponent` is not exported by pi, so tidy hooks
 entry and strips its background fills while preserving its rows, `ctrl+o`
 expansion and click coordinates.
 
+Another extension can put one word into a user message's top edge next to the icon: register
+`globalThis[Symbol.for("pi-tidy:user-message-badge-provider")]` as `(timestamp: number) => string | undefined`
+(`USER_MESSAGE_BADGE_PROVIDER` from the package entry), and the returned word is drawn in the accent color between the
+icon and the clock, for example `╭─ 󰇷 plan 14:06 󰆒 ──╮`. It is asked at render time, so a map built after the message
+was added (a resumed session, `/tree`) still shows on the next frame; an empty answer, a thrown error or no provider
+leaves the header as it was. The badge only appears where the header label does, so it needs `icons: true` and a
+user message style that is not `off`. There is no setting for it.
+
 `!` bash-mode runs are framed as the user's
 rather than as a tool's: the agent's bash box changes color with its state,
 while the user's keeps the user messages' color (`messageBorderColors.user`) and
