@@ -14,6 +14,12 @@ What changed in each released version of pi-tidy (published as
   time, so badges land after a resumed session or `/tree` repaints; an empty or failing provider leaves the header as
   it was. Needs `icons: true` and a user message style that is not `off`.
 
+### Fixed
+
+- A reply's top-level fenced code blocks stayed raw (with their ` ```lang ` fence rows) on pi versions whose Markdown
+  renders blocks through `renderBlock`/`renderCodeBlock` instead of `renderToken`. Tidy now hooks that renderer as well
+  and still draws the block's opening and closing rules with the language and copy chip.
+
 ## [0.15.1] - 2026-12-24
 
 ### Fixed

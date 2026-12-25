@@ -265,8 +265,13 @@ export function ruleCodeToken(
 ): { lines: string[]; block: CodeBlock } | undefined {
   if (!options.enabled || width < 4) return undefined;
   const closingFence = 1 + token.text.split("\n").length;
-  // A renderer like Open TUI may already have framed and wrapped the body.
-  if (visibleText(lines[0] ?? "") !== `\`\`\`${token.lang ?? ""}` || visibleText(lines[closingFence] ?? "") !== "```") return undefined;
+  // A renderer like Open TUI may already have framed and wrapped the body; a newer
+  // pi pads every block row to the width, so the fences are compared trimmed.
+  if (
+    visibleText(lines[0] ?? "").trimEnd() !== `\`\`\`${token.lang ?? ""}` ||
+    visibleText(lines[closingFence] ?? "").trimEnd() !== "```"
+  )
+    return undefined;
   const lang = infoWord(token.lang);
   const indent = bodyIndent(lines[1]);
   // A replaced body can be a different number of rows (a diff's panes are), so the
@@ -280,6 +285,34 @@ export function ruleCodeToken(
     lines: [open, ...rows, close, ...lines.slice(closingFence + 1)],
     block: { lang, text: token.text, open: visibleText(open), close: visibleText(close), copyable: options.canCopy, chip },
   };
+}
+
+/**
+ * A code block straight from pi's newer block renderer: its rows come padded to the
+ * block width with `paddingX` blanks on each side. Undo that around the fence rules
+ * and pad the result back out, so the block keeps the width pi gave it.
+ */
+export function ruleBlockRows(
+  lines: readonly string[],
+  token: { lang?: string; text: string },
+  options: CodeBlockOptions,
+  width: number,
+  paddingX: number,
+  totalWidth: number,
+): { lines: string[]; block: CodeBlock } | undefined {
+  const bare = lines.map((line) => {
+    let i = 0;
+    while (i < paddingX && line[i] === " ") i++;
+    return line.slice(i).trimEnd();
+  });
+  const railed = ruleCodeToken(bare, token, width, options);
+  if (!railed) return undefined;
+  const rows = railed.lines.map((line) => {
+    const padded = " ".repeat(paddingX) + line;
+    const cells = visibleWidth(padded);
+    return cells < totalWidth ? padded + " ".repeat(totalWidth - cells) : padded;
+  });
+  return { lines: rows, block: railed.block };
 }
 
 /**

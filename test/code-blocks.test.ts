@@ -440,3 +440,30 @@ test("blocks whose text repeats still each copy their own", async () => {
     setClipboardWriter(undefined);
   }
 });
+
+test("a block renderer's padded rows become rules and keep their width", async () => {
+  const { ruleBlockRows } = await import("../src/turns/code-blocks.ts");
+  const { getTheme } = await import("../src/theme-access.ts");
+  const theme = getTheme();
+  assert.ok(theme, "theme is initialised");
+  const width = 30;
+  const paddingX = 1;
+  const totalWidth = width + paddingX * 2;
+  const token = { lang: "json", text: '"a": 1\n"b": 2' };
+  // Pi's block renderer pads every row to the frame width, inside its own side padding.
+  const padRow = (text: string) => ` ${text}${" ".repeat(Math.max(0, totalWidth - 1 - visibleWidth(text) - 1))} `;
+  const lines = [padRow("```json"), padRow('  "a": 1'), padRow('  "b": 2'), padRow("```")];
+  const railed = ruleBlockRows(
+    lines,
+    token,
+    { theme, icons: true, enabled: true, splitDiff: false, splitDiffMinWidth: 0, canCopy: true, ruleColor: "accent" },
+    width,
+    paddingX,
+    totalWidth,
+  );
+  assert.ok(railed);
+  const plain = railed.lines.map(visibleText);
+  assert.ok(plain[0]!.includes(" json ") && plain[0]!.includes(CHIP.copy), plain.join("\n"));
+  assert.ok(!plain.some((line) => line.includes("```")), "no fence rows left");
+  assert.ok(railed.lines.every((line) => visibleWidth(line) === totalWidth), "every row keeps the renderer's width");
+});

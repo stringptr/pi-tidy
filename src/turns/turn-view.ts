@@ -3,7 +3,7 @@ import { clipToWidth, formatMessageTime, italicDim, labeledTopBorder, messageHea
 import { toolKindIcon } from "../draw/icons.ts";
 import { chipMouse, measureChip, paintChip, type ChipState } from "../draw/copy-chip.ts";
 import { canCopyText, copyText } from "../clipboard.ts";
-import { COPIED_MS, chipLabels, chipWord, quoteChip, repaintChip, ruleCodeToken, ruleRows, RULE_GLYPH, spliceQuoteChips, type ChipSpan, type CodeBlock, type CodeBlockOptions, type CodeBlocks, type QuoteChip } from "./code-blocks.ts";
+import { COPIED_MS, chipLabels, chipWord, quoteChip, repaintChip, ruleBlockRows, ruleCodeToken, ruleRows, RULE_GLYPH, spliceQuoteChips, type ChipSpan, type CodeBlock, type CodeBlockOptions, type CodeBlocks, type QuoteChip } from "./code-blocks.ts";
 import { paint } from "../draw/paint.ts";
 import { FRAME_PADDING_Y, GAP_PART, GAP_RUN } from "../draw/rhythm.ts";
 import { optionsRevision, thinkingOpen, tidyEnabled } from "../live.ts";
@@ -379,7 +379,11 @@ export function messageOnRail(component: any): boolean {
  * False means replies keep pi's own code blocks, and nothing else changes.
  */
 export function codeBlocksAvailable(): boolean {
-  return typeof (Markdown.prototype as unknown as { renderToken?: unknown }).renderToken === "function";
+  const proto = Markdown.prototype as unknown as { renderToken?: unknown; renderBlock?: unknown; renderCodeBlock?: unknown };
+  return (
+    typeof proto.renderToken === "function" ||
+    (typeof proto.renderBlock === "function" && typeof proto.renderCodeBlock === "function")
+  );
 }
 
 const CODE = Symbol.for("pi-tidy:code-blocks");
@@ -418,33 +422,55 @@ function codeTokens(tokens: readonly any[] | undefined, nested = false, out: Arr
  */
 function codeBlocksFor(component: any, options: CodeBlockOptions): CodeBlocks | undefined {
   const markdown: any = ((component.contentContainer?.children ?? []) as any[]).find((child) => child instanceof Markdown);
-  if (!markdown || typeof markdown.renderToken !== "function") return undefined;
+  const renderToken = markdown?.renderToken;
+  // pi's newer block renderer draws a top-level code block through renderBlock and
+  // renderCodeBlock, never renderToken; the older one draws every token through
+  // renderToken. Wrap whichever of them owns code.
+  const modern = typeof markdown?.renderBlock === "function" && typeof markdown?.renderCodeBlock === "function";
+  if (!markdown || (typeof renderToken !== "function" && !modern)) return undefined;
   const installed: CodeHook | undefined = component[CODE];
   if (installed && installed.markdown === markdown) {
     installed.options = options;
     return installed;
   }
   const hook: CodeHook = { blocks: [], quoteSpans: [], quotes: [], built: new Map(), drawn: [], markdown, options };
-  const renderToken = markdown.renderToken;
-  const render = markdown.render;
-  markdown.renderToken = function (this: unknown, token: any, width: number, next: unknown, context: unknown) {
-    const lines = renderToken.call(this, token, width, next, context);
-    if (!Array.isArray(lines)) return lines;
-    if (token?.type === "code") {
-      const railed = ruleCodeToken(lines, token, width, hook.options);
+  if (modern) {
+    const renderBlock = markdown.renderBlock;
+    markdown.renderBlock = function (this: unknown, token: any, next: unknown, context: any, width: number) {
+      const lines = renderBlock.call(this, token, next, context, width);
+      if (!Array.isArray(lines) || token?.type !== "code") return lines;
+      // The block renderer hands back rows padded to `context.width`, with `context.paddingX`
+      // blanks on each side; undo that so the fences look like pi's own token rows.
+      const pad = typeof context?.paddingX === "number" ? context.paddingX : 0;
+      const total = typeof context?.width === "number" ? context.width : width + pad * 2;
+      const railed = ruleBlockRows(lines, token, hook.options, width, pad, total);
       if (!railed) return lines;
       hook.built.set(tokenKey(token), railed.block);
       hook.drawn.push(railed.block);
       return railed.lines;
-    }
-    // A quote is left as pi drew it; its chip goes in the cell in front of the border,
-    // which only `render` can see, since Markdown adds that cell itself.
-    if (token?.type === "blockquote") {
-      const quote = quoteChip(lines, token, hook.options);
-      if (quote) hook.quotes.push(quote);
-    }
-    return lines;
-  };
+    };
+  }
+  const render = markdown.render;
+  if (typeof renderToken === "function") {
+    markdown.renderToken = function (this: unknown, token: any, width: number, next: unknown, context: unknown) {
+      const lines = renderToken.call(this, token, width, next, context);
+      if (!Array.isArray(lines)) return lines;
+      if (token?.type === "code") {
+        const railed = ruleCodeToken(lines, token, width, hook.options);
+        if (!railed) return lines;
+        hook.built.set(tokenKey(token), railed.block);
+        hook.drawn.push(railed.block);
+        return railed.lines;
+      }
+      // A quote is left as pi drew it; its chip goes in the cell in front of the border,
+      // which only `render` can see, since Markdown adds that cell itself.
+      if (token?.type === "blockquote") {
+        const quote = quoteChip(lines, token, hook.options);
+        if (quote) hook.quotes.push(quote);
+      }
+      return lines;
+    };
+  }
   markdown.render = function (this: any, width: number) {
     const before = hook.blocks;
     hook.drawn = [];
