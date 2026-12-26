@@ -5,7 +5,7 @@
  */
 
 import { homedir } from "node:os";
-import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { sliceByColumn, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import type { ThemeLike } from "../theme-access.ts";
 import { chromeStyle } from "../live.ts";
 import { paint } from "./paint.ts";
@@ -94,6 +94,15 @@ export function trimTrailingSpaces(line: string): string {
  */
 export function clipToWidth(line: string, width: number, ellipsis = "…"): string {
   return visibleWidth(line) <= width ? line : truncateToWidth(line, width, ellipsis);
+}
+
+/** Replace visible cell columns, keeping a leading OSC/control prefix intact. */
+export function replaceColumns(line: string, start: number, end: number, replacement: string): string {
+  const match = /^((?:\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?)+)/.exec(line);
+  const lead = match ? match[0] : "";
+  const row = match ? line.slice(lead.length) : line;
+  const width = visibleWidth(row);
+  return lead + sliceByColumn(row, 0, start) + replacement + sliceByColumn(row, end, Math.max(0, width - end));
 }
 
 export function padToWidth(line: string, width: number): string {

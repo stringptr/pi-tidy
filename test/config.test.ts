@@ -202,3 +202,9 @@ test("codeBlockFill extends code block rules by default and accepts a boolean", 
     withSettings({ tidy: { codeBlockFill: value } }, () => assert.equal(loadConfig().codeBlockFill, expected));
   }
 });
+
+test("copyOnHover is off by default and accepts a boolean", () => {
+  for (const [value, expected] of [[undefined, false], [true, true], [false, false], ["yes", false]] as const) {
+    withSettings({ tidy: { copyOnHover: value } }, () => assert.equal(loadConfig().copyOnHover, expected));
+  }
+});

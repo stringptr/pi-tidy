@@ -2,6 +2,7 @@ import { TuiAltScreen } from "@earendil-works/pi-tui";
 import type { NestedSection } from "./tools/nested-body.ts";
 import { padToWidth } from "./draw/frame-draw.ts";
 import type { ThemeLike } from "./theme-access.ts";
+import { copyOnHover } from "./live.ts";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Hover
@@ -40,9 +41,32 @@ let hoverState: { tool: object | null; row: HoverRow | null; ui?: Renderer } = {
 let hoverClaimed = false;
 /** Only tracked once the clear hook is in place — a stale band is worse than none. */
 let hoverTracking = false;
+/** An unpressed motion packet has actually arrived, so hover is live in this terminal. */
+let hoverObserved = false;
 
 export function hoverIsTracked(): boolean {
   return hoverTracking;
+}
+
+/** pi reports unpressed motion only in fullscreen outside a multiplexer. */
+export function noteHoverEvent(event: any): void {
+  if (!hoverTracking || hoverObserved || event?.type !== "move") return;
+  const button = event?.button;
+  if (button !== undefined && button !== null && button !== "none" && button !== 3) return;
+  hoverObserved = true;
+  requestHoverRender();
+}
+
+function hoverAvailable(): boolean {
+  if (!hoverTracking || !hoverObserved) return false;
+  const env = process.env;
+  if (env.TMUX || env.ZELLIJ || env.STY || (env.TERM ?? "").startsWith("screen") || (env.TERM ?? "").startsWith("tmux")) return false;
+  return true;
+}
+
+/** Whether copy chips should be hidden at rest right now. */
+export function hideCopyChips(): boolean {
+  return copyOnHover.get() && hoverAvailable();
 }
 
 /** A row wants this packet, so the alt-screen wrapper must not clear the band. */
@@ -170,11 +194,13 @@ export function installHoverTracking(): void {
 /** Test seam: pretend the packets are being watched. */
 export function enableHoverForTests(): void {
   hoverTracking = true;
+  hoverObserved = true;
 }
 
 /** Test seam: pretend nothing is watching the packets. */
 export function disableHoverForTests(): void {
   hoverTracking = false;
+  hoverObserved = false;
 }
 
 /** Test seam: forget what is hovered. */

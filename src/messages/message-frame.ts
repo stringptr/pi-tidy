@@ -39,6 +39,7 @@ import { getTheme, type ThemeLike } from "../theme-access.ts";
 import { installUserMessageTimes, USER_MESSAGE_TIME, userMessageBadge } from "./user-message.ts";
 import { canCopyText } from "../clipboard.ts";
 import { chipMouse, measureChip, paintChip, type ChipState } from "../draw/copy-chip.ts";
+import { hideCopyChips } from "../hover.ts";
 import { chipLabels, chipWord } from "../turns/code-blocks.ts";
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -179,11 +180,11 @@ interface ContainerBoxInternals {
  * Your message's chip, found on the rows it displays and lit for the pointer or a copy.
  * The cache keeps the edge at rest; this runs on every frame, cached or not.
  */
-function finishUserChip(box: ContainerBoxInternals, rows: string[], icons: boolean, theme: ThemeLike): string[] {
+function finishUserChip(box: ContainerBoxInternals, rows: string[], icons: boolean, theme: ThemeLike, color: string): string[] {
   if (!canCopyText()) return rows;
   const state = (box.__userChip ??= {});
   measureChip(state, rows, 0, icons, box.text ?? "");
-  return paintChip(box, state, rows, theme, icons) as string[];
+  return paintChip(box, state, rows, theme, icons, { hidden: hideCopyChips(), color }) as string[];
 }
 
 interface CustomRender {
@@ -475,7 +476,7 @@ function patchContainerPrototype(rawProto: unknown, kind: "user" | "custom"): vo
         cache.labelBadge === userBadge &&
         sameLines(cache.lines, content)
       )
-        return isUserMessage ? finishUserChip(this, cache.out, icons, theme) : cache.out;
+        return isUserMessage ? finishUserChip(this, cache.out, icons, theme, borderColor) : cache.out;
 
       const identity = [
         theme.fg(borderColor, icon),
@@ -523,7 +524,7 @@ function patchContainerPrototype(rawProto: unknown, kind: "user" | "custom"): vo
         out[out.length - 1] = OSC133_ZONE_END + OSC133_ZONE_FINAL + out[out.length - 1];
       }
       this.__msgFrameCache = { width: w, sample, revision, labelMinute, labelTime: userTime, labelBadge: userBadge, lines: content, out };
-      return isUserMessage ? finishUserChip(this, out, icons, theme) : out;
+      return isUserMessage ? finishUserChip(this, out, icons, theme, borderColor) : out;
     } catch {
       this.__customFrame = undefined;
       return originalRender.call(this, width);

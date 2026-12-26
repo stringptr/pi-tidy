@@ -15,6 +15,7 @@ What changed in each released version of pi-tidy (published as
   it was. Needs `icons: true` and a user message style that is not `off`.
 - `codeBlockFill` (default `true`): a reply's code-block rules keep reaching the reply width and joining its frame; set
   `false` to hug the rules to the code content while the reply frame and its borders stay full width.
+- `copyOnHover` (default `false`): show reply, user message, code block, quote and path copy chips only while the pointer is over them. Hidden chips reserve their cells as border/rule glyphs, so nothing reflows, and stay visible where hover is unavailable.
 
 ### Fixed
 

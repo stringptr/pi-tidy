@@ -73,6 +73,9 @@ function isLiveBox<T>(value: unknown): value is LiveBox<T> {
 /** `tidy.enabled`: false turns every installed patch into a pass-through. */
 export const tidyEnabled = liveSlot("enabled", true);
 
+/** `tidy.copyOnHover`: hide copy chips at rest while the pointer can reveal them. */
+export const copyOnHover = liveSlot("copy-on-hover", false);
+
 /**
  * `tidy.style`: how every surface is edged. A `frame` is a rounded box; a `rail` is the
  * same box with its sides and corners taken away, only the rules above and below left.

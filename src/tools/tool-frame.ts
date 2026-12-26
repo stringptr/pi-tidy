@@ -60,9 +60,10 @@ import {
   type NestedFoldSpan,
   type GroupedTool,
 } from "./tool-group-view.ts";
-import { nestedFoldHover, claimHover, hoverBand, hoveredRow, installHoverTracking, isRowHovered, requestHoverRender } from "../hover.ts";
+import { nestedFoldHover, claimHover, hideCopyChips, hoverBand, hoveredRow, installHoverTracking, isRowHovered, noteHoverEvent, requestHoverRender } from "../hover.ts";
 import { canCopyText, copyText } from "../clipboard.ts";
 import { COPIED_MS, chipLabels, chipWord, repaintChip } from "../turns/code-blocks.ts";
+import { hideChipRows } from "../draw/copy-chip.ts";
 
 interface MouseTarget {
   render(width: number): string[];
@@ -122,6 +123,8 @@ interface ToolBoxInternals extends GroupedTool {
   /** The chip label a file box draws, and the path it copies: set by the frame, measured below. */
   __pathChip?: string;
   __pathText?: string;
+  /** The border color the path chip wears while it is drawn as rules at rest. */
+  __pathColor?: string;
   /**
    * A file box's path chip, on the rows this component displays: where it is and what a
    * click copies. Measured there rather than on the frame's own rows, because a group
@@ -275,7 +278,11 @@ function withCopyChip(box: ToolBoxInternals, rows: string[], theme: ThemeLike): 
   const until = box.__pathCopyFlashUntil;
   const copied = until !== undefined && Date.now() < until;
   const hot = copy !== undefined && isRowHovered(box, "title");
-  if (!copy || rows.length === 0 || (!copied && !hot)) return rows;
+  if (!copy || rows.length === 0) return rows;
+  if (!copied && !hot) {
+    if (!hideCopyChips()) return rows;
+    return hideChipRows(rows, copy, theme, box.__pathColor ?? "border");
+  }
   const labels = chipLabels(toolOptions.get().icons);
   return repaintChip(rows, { row: copy.row, index: 0, x: copy.x, end: copy.end }, theme, copied ? labels.copied : labels.copy, hot);
 }
@@ -429,6 +436,7 @@ export function patchToolBoxFrames(options: ToolFrameOptions = {}): void {
    * group's header row and on a turn's rail, where a click belongs to someone else.
    */
   function pathChipMouse(this: ToolBoxInternals, event: any): unknown {
+    noteHoverEvent(event);
     const copy = this.__pathCopy;
     if (!copy || typeof event?.x !== "number" || typeof event?.y !== "number") return undefined;
     const over = event.y === copy.row && event.x >= copy.x && event.x < copy.end;
@@ -969,6 +977,7 @@ function composeFramedCallList(
     }
     const drawn: string[] = [];
     this.__pathChip = undefined;
+    this.__pathColor = undefined;
     if (content.length > 0) {
       // Split-diff rows carry their own tint, as does a hovered fold row;
       // everything else stays transparent.
@@ -996,6 +1005,7 @@ function composeFramedCallList(
       // The chip is measured on the rows this component displays, not on this frame:
       // a group's header row and a turn's rail sit in front of it.
       this.__pathChip = chipText && visibleText(framed[0]!).includes(chipText) ? chipText : undefined;
+      this.__pathColor = chipText ? color : undefined;
       this.__pathText = chipText ? shortenPath(filePath) : undefined;
       // Unframed: the row above already carries the frame of reference (the
       // group rail), so only the body is drawn — borders dropped, cells kept.

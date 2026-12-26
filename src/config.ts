@@ -148,6 +148,11 @@ export interface TidyConfig {
    */
   codeBlockFill: boolean;
   /**
+   * Show copy chips only while the pointer is over them. Chips stay visible
+   * where pi cannot report hover (no fullscreen, or under a multiplexer).
+   */
+  copyOnHover: boolean;
+  /**
    * Paint a dot in front of every hex color a message names (`● #7f849c`).
    * Fenced code blocks and inline code are skipped.
    */
@@ -233,6 +238,7 @@ const DEFAULTS: TidyConfig = {
   diffContext: 4,
   codeBlocks: true,
   codeBlockFill: true,
+  copyOnHover: false,
   hexSwatches: true,
   renderMarkdown: true,
   renderLatex: true,
@@ -371,6 +377,7 @@ export function parseConfig(toolbox: any): TidyConfig {
     diffContext: diffContext(toolbox?.diffContext),
     codeBlocks: typeof toolbox?.codeBlocks === "boolean" ? toolbox.codeBlocks : DEFAULTS.codeBlocks,
     codeBlockFill: typeof toolbox?.codeBlockFill === "boolean" ? toolbox.codeBlockFill : DEFAULTS.codeBlockFill,
+    copyOnHover: typeof toolbox?.copyOnHover === "boolean" ? toolbox.copyOnHover : DEFAULTS.copyOnHover,
     hexSwatches: typeof toolbox?.hexSwatches === "boolean" ? toolbox.hexSwatches : DEFAULTS.hexSwatches,
     renderMarkdown: typeof toolbox?.renderMarkdown === "boolean" ? toolbox.renderMarkdown : DEFAULTS.renderMarkdown,
     renderLatex: typeof toolbox?.renderLatex === "boolean" ? toolbox.renderLatex : DEFAULTS.renderLatex,

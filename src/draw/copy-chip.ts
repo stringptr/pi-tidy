@@ -9,12 +9,13 @@
  * edge costs one row scan.
  */
 
-import { visibleWidth } from "@earendil-works/pi-tui";
+import { sliceByColumn, visibleWidth } from "@earendil-works/pi-tui";
 import { copyText } from "../clipboard.ts";
-import { claimHover, isRowHovered, requestHoverRender, type HoverRow } from "../hover.ts";
+import { claimHover, isRowHovered, noteHoverEvent, requestHoverRender, type HoverRow } from "../hover.ts";
 import type { ThemeLike } from "../theme-access.ts";
-import { COPIED_MS, chipLabels, repaintChip } from "../turns/code-blocks.ts";
-import { visibleText } from "./frame-draw.ts";
+import { COPIED_MS, chipLabels, repaintChip, RULE_GLYPH } from "../turns/code-blocks.ts";
+import { replaceColumns, visibleText } from "./frame-draw.ts";
+import { paint } from "./paint.ts";
 
 /** Where a chip sits on the displayed rows, and what a click on it copies. */
 export interface ChipSpot {
@@ -54,13 +55,38 @@ export function measureChip(state: ChipState, rows: readonly string[], row: numb
   state.spot = { row, x, end: x + visibleWidth(label), text };
 }
 
-/** The rows with the chip lit under the pointer, or reading `copied` after a click. */
-export function paintChip(owner: object, state: ChipState, rows: readonly string[], theme: ThemeLike, icons: boolean): readonly string[] {
+/** Replace a chip's cells (and the spaces around it) with border rules, keeping the row width. */
+export function hideChipRows(rows: readonly string[], place: { row: number; x: number; end: number }, theme: ThemeLike, color: string): string[] {
+  const out = [...rows];
+  const row = out[place.row];
+  if (row === undefined) return out;
+  const width = visibleWidth(row);
+  const start = place.x;
+  let end = place.end;
+  if (end < width && visibleText(sliceByColumn(row, end, 1)) === " ") end++;
+  out[place.row] = replaceColumns(
+    row,
+    start,
+    end,
+    paint(theme, color, RULE_GLYPH.repeat(Math.max(0, end - start))),
+  );
+  return out;
+}
+
+/** The rows with the chip hidden at rest, lit under the pointer, or reading `copied` after a click. */
+export function paintChip(
+  owner: object,
+  state: ChipState,
+  rows: readonly string[],
+  theme: ThemeLike,
+  icons: boolean,
+  hide?: { hidden: boolean; color: string },
+): readonly string[] {
   const spot = state.spot;
   if (!spot) return rows;
   const copied = state.flashUntil !== undefined && Date.now() < state.flashUntil;
   const hot = isRowHovered(owner, CHIP_HOVER);
-  if (!copied && !hot) return rows;
+  if (!copied && !hot) return hide?.hidden ? hideChipRows(rows, spot, theme, hide.color) : rows;
   const labels = chipLabels(icons);
   return repaintChip(rows, { row: spot.row, index: 0, x: spot.x, end: spot.end }, theme, copied ? labels.copied : labels.copy, hot);
 }
@@ -70,6 +96,7 @@ export function paintChip(owner: object, state: ChipState, rows: readonly string
  * else is not the chip's, and gets `undefined` so the component's own handler runs.
  */
 export function chipMouse(owner: object, state: ChipState, event: any): { handled: true; render?: true } | undefined {
+  noteHoverEvent(event);
   const spot = state.spot;
   if (!spot || typeof event?.x !== "number" || typeof event?.y !== "number") return undefined;
   const over = event.y === spot.row && event.x >= spot.x && event.x < spot.end;

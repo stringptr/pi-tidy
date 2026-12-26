@@ -7,7 +7,7 @@ import { COPIED_MS, chipLabels, chipWord, quoteChip, repaintChip, ruleBlockRows,
 import { paint } from "../draw/paint.ts";
 import { FRAME_PADDING_Y, GAP_PART, GAP_RUN } from "../draw/rhythm.ts";
 import { optionsRevision, thinkingOpen, tidyEnabled } from "../live.ts";
-import { claimHover, hoverBand, isRowHovered, requestHoverRender } from "../hover.ts";
+import { claimHover, hideCopyChips, hoverBand, isRowHovered, noteHoverEvent, requestHoverRender } from "../hover.ts";
 import { getTheme, type ThemeLike } from "../theme-access.ts";
 import { workIn, workStamp } from "../tools/launched-work.ts";
 import { toolKindName } from "../tools/tool-groups.ts";
@@ -326,6 +326,7 @@ function installMouse(component: any): void {
   const wrapped = function (this: any, event: TuiMouseEvent) {
     const layout = this[LAYOUT];
     if (!layout || !tidyEnabled.get()) return previous?.call(this, event);
+    noteHoverEvent(event);
     const replyChip: ChipState | undefined = this[REPLY_CHIP];
     if (layout.replyChip !== undefined && replyChip) {
       const chip = chipMouse(this, replyChip, event);
@@ -554,14 +555,14 @@ function replyMarkdown(message: any): string {
 }
 
 /** The reply's chip, found on the rows this frame shows and lit for the pointer or a copy. */
-function finishReplyChip(component: any, rows: readonly string[], layout: { replyChip?: number }, text: string, icons: boolean, theme: ThemeLike): readonly string[] {
+function finishReplyChip(component: any, rows: readonly string[], layout: { replyChip?: number }, text: string, icons: boolean, theme: ThemeLike, color: string): readonly string[] {
   if (layout.replyChip === undefined) {
     component[REPLY_CHIP] = undefined;
     return rows;
   }
   const state: ChipState = (component[REPLY_CHIP] ??= {});
   measureChip(state, rows, layout.replyChip, icons, text);
-  return paintChip(component, state, rows, theme, icons);
+  return paintChip(component, state, rows, theme, icons, { hidden: hideCopyChips(), color });
 }
 
 const TURN_CLOSED = Symbol.for("pi-toolbox:turn-closed");
@@ -609,9 +610,39 @@ export function presentTurn(component: any, width: number, draw: (width: number,
   // Measured before a rail goes on: once it is there, its `│` and a quote's border read alike.
   const ruled = code ? ruleRows(drawn, code.blocks) : { rules: [], spans: [], opens: new Map<number, number>() };
   const rules = new Set(ruled.rules);
+  const hiddenChip = hideCopyChips();
+  let sourceRows: readonly string[] = drawn;
+  let rawRuleSpans = ruled.spans;
+  const rawQuoteSpans = code?.quoteSpans ?? [];
+  if (hiddenChip) {
+    const rows = [...drawn];
+    rawRuleSpans = rawRuleSpans.map((span) => {
+      const row = rows[span.row];
+      if (row === undefined) return span;
+      const width = visibleWidth(row);
+      let end = span.end;
+      if (visibleText(sliceByColumn(row, end, 1)) === " ") end++;
+      const count = Math.max(0, end - span.x);
+      rows[span.row] =
+        sliceByColumn(row, 0, span.x) +
+        paint(theme, options.assistantColor, RULE_GLYPH.repeat(count)) +
+        sliceByColumn(row, end, Math.max(0, width - end));
+      return end !== span.end ? { ...span, end, suffix: " " } : span;
+    });
+    for (const span of rawQuoteSpans) {
+      const row = rows[span.row];
+      if (row === undefined) continue;
+      const width = visibleWidth(row);
+      rows[span.row] =
+        sliceByColumn(row, 0, span.x) +
+        " ".repeat(Math.max(0, span.end - span.x)) +
+        sliceByColumn(row, span.end, Math.max(0, width - span.end));
+    }
+    sourceRows = rows;
+  }
   // On the run's line the chip moves past the line, and on a rail one cell more (`leadRule`).
   // A hugged rule is not a frame rule, so no leadRule cell sits in front of its chip.
-  const ruleSpans = ruled.spans.map((span) => {
+  const ruleSpans = rawRuleSpans.map((span) => {
     const hugRail = !frame && code?.blocks[span.index]?.fill === false;
     const shift = (railed ? TURN_RAIL_CELLS + (frame ? 0 : RAIL_CHIP_SHIFT) : 0) - (hugRail ? RAIL_CHIP_SHIFT : 0);
     return shift ? { ...span, x: span.x + shift, end: span.end + shift } : span;
@@ -620,9 +651,9 @@ export function presentTurn(component: any, width: number, draw: (width: number,
   // in front of: on a rail it lands one cell left of where a rule's chip does, so the
   // cell the pointer gives up for that (`RAIL_CHIP_SHIFT`) is handed back here.
   const quoteShift = (railed ? TURN_RAIL_CELLS : 0) - (framed && !frame ? RAIL_CHIP_SHIFT : 0);
-  const quoteSpans = (code?.quoteSpans ?? []).map((span) => ({ ...span, x: span.x + quoteShift, end: span.end + quoteShift }));
+  const quoteSpans = rawQuoteSpans.map((span) => ({ ...span, x: span.x + quoteShift, end: span.end + quoteShift }));
   const spans = [...ruleSpans, ...quoteSpans];
-  let body = railed ? railRows(drawn, theme) : drawn;
+  let body = railed ? railRows(sourceRows, theme) : sourceRows;
   // A message on the run's line has no box to turn into corners, so the joints are drawn here.
   if (railed && rules.size) {
     if (frame) body = railRules(body, rules, theme, options.assistantColor);
@@ -687,10 +718,10 @@ export function presentTurn(component: any, width: number, draw: (width: number,
   const lead = replyHeader?.lead ?? 1;
   const cache = component[CACHE];
   const revision = optionsRevision();
-  if (cache && cache.turn === turn && cache.width === width && cache.line === line && cache.label === label && cache.lead === lead && cache.color === color && cache.revision === revision && cache.framed === framed && cache.railOpen === railOpen && cache.runGap === runGap && cache.stepGap === stepGap && sameLines(cache.body, body)) {
+  if (cache && cache.turn === turn && cache.width === width && cache.line === line && cache.label === label && cache.lead === lead && cache.color === color && cache.revision === revision && cache.framed === framed && cache.railOpen === railOpen && cache.runGap === runGap && cache.stepGap === stepGap && cache.hiddenChip === hiddenChip && sameLines(cache.body, body)) {
     component[LAYOUT] = cache.layout;
     installMouse(component);
-    return finishReplyChip(component, cache.out, cache.layout, replyText, options.icons, theme);
+    return finishReplyChip(component, cache.out, cache.layout, replyText, options.icons, theme, color);
   }
   // A click on the chip copies the block it labels; every other click keeps going
   // to pi's own selection, because the chip is chrome the block's text never had.
@@ -756,7 +787,7 @@ export function presentTurn(component: any, width: number, draw: (width: number,
   const replyChip = chip ? runGap + (header ? 1 : 0) + stepGap : undefined;
   const layout = { view, header, headerRow: runGap, spans, bodyTop, chipShift, replyChip };
   component[LAYOUT] = layout;
-  component[CACHE] = { turn, width, line, label, lead, color, revision, framed, railOpen, runGap, stepGap, body, out, layout };
+  component[CACHE] = { turn, width, line, label, lead, color, revision, framed, railOpen, runGap, stepGap, hiddenChip, body, out, layout };
   installMouse(component);
-  return finishReplyChip(component, out, layout, replyText, options.icons, theme);
+  return finishReplyChip(component, out, layout, replyText, options.icons, theme, color);
 }

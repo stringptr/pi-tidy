@@ -10,7 +10,7 @@
  */
 
 import { sliceByColumn, visibleWidth } from "@earendil-works/pi-tui";
-import { visibleText } from "../draw/frame-draw.ts";
+import { replaceColumns, visibleText } from "../draw/frame-draw.ts";
 import { paint } from "../draw/paint.ts";
 import { renderSplitDiff } from "../tools/split-diff.ts";
 import { highlightLines } from "../tools/lang-support.ts";
@@ -118,6 +118,8 @@ export interface ChipSpan {
   end: number;
   /** What this chip copies, when it carries its own text: a quote does, a code block is read back by `index`. */
   text?: string;
+  /** Cells after the label that the hidden rest absorbed into the rule and a repaint restores. */
+  suffix?: string;
 }
 
 /**
@@ -226,12 +228,8 @@ export function repaintChip(body: readonly string[], span: ChipSpan, theme: Them
   const out = [...body];
   const row = out[span.row];
   if (row === undefined) return out;
-  for (const was of CHIP_LABELS) {
-    const painted = chipWord(theme, was, false);
-    if (!row.includes(painted)) continue;
-    out[span.row] = row.replace(painted, chipWord(theme, text, hot));
-    break;
-  }
+  const painted = chipWord(theme, text, hot) + (span.suffix ?? "");
+  out[span.row] = replaceColumns(row, span.x, span.end, painted);
   return out;
 }
 

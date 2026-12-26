@@ -24,7 +24,7 @@ import { connectTurns, restoreBranchTurns, toggleTurn } from "./turns/turn-lifec
 import { codeBlocksAvailable } from "./turns/turn-view.ts";
 import { messageKey, turnOptions } from "./turns/turn-state.ts";
 import { DEFAULT_BASH_RESULT_LINES, loadConfig, PI_WRITE_PREVIEW_LINES, type TidyConfig } from "./config.ts";
-import { agentRunning, chromeStyle, liveSlot, tidyEnabled } from "./live.ts";
+import { agentRunning, chromeStyle, copyOnHover as copyOnHoverSlot, liveSlot, tidyEnabled } from "./live.ts";
 import { openTidySettingsPopup } from "./settings-popup.ts";
 import { patchBashExecutions } from "./messages/bash-mode-frame.ts";
 import { patchErrorLines } from "./messages/error-lines.ts";
@@ -334,6 +334,7 @@ function applyBaseConfig(config: TidyConfig): void {
     splitDiff: config.splitDiff,
     splitDiffMinWidth: config.splitDiffMinWidth,
   });
+  copyOnHoverSlot.set(config.copyOnHover);
   tidyEnabled.set(config.enabled);
   chromeStyle.set(config.style);
   cleanCopy.set(config.cleanCopy);
